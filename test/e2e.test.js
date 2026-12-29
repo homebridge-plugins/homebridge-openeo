@@ -127,6 +127,29 @@ describe('homekit accessories', () => {
     expect(contact.value).toBe(0)
   })
 
+  it('keeps the problem sensor open when the connection drops during a mains fault', async () => {
+    await start(cfg())
+    const contact = svc(run.registered[0], 'fault').getCharacteristic(run.hap.Characteristic.ContactSensorState)
+    try {
+      charger.setFault(true)
+      await run.platform.charger.poll()
+      charger.setOffline(true)
+      await run.platform.charger.poll()
+      expect(run.platform.charger.state.reachable).toBe(false)
+      expect(contact.value).toBe(1)
+      expect(run.log.lines.some(l => l.includes('problem cleared'))).toBe(false)
+      charger.setOffline(false)
+      await run.platform.charger.poll()
+      expect(contact.value).toBe(1)
+      charger.setFault(false)
+      await run.platform.charger.poll()
+      expect(contact.value).toBe(0)
+    } finally {
+      charger.setOffline(false)
+      charger.setFault(false)
+    }
+  })
+
   it('keeps the same accessory and energy total when the charger\'s address changes', async () => {
     await start(cfg())
     const cached = serialise(run.registered)

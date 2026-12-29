@@ -146,6 +146,23 @@ describe('matter ev charger (experimental)', () => {
     expect(run.registered[0].services.find(s => s.subtype === 'charger')).toBeDefined()
   })
 
+  it('keeps a mains fault when the connection drops', async () => {
+    await start(cfg({ matterDeviceType: 'evCharger' }))
+    await vi.waitFor(() => expect(published()).toHaveLength(1))
+    const [evse] = published()
+    try {
+      charger.setFault(true)
+      await run.platform.charger.poll()
+      expect(evse.state.energyEvse).toMatchObject({ supplyState: 3, faultState: 0xFF })
+      charger.setOffline(true)
+      await run.platform.charger.poll()
+      expect(evse.state.energyEvse).toMatchObject({ state: null, supplyState: 3, faultState: 0xFF })
+    } finally {
+      charger.setOffline(false)
+      charger.setFault(false)
+    }
+  })
+
   it('charges at the current asked for, and refuses less than 6 A', async () => {
     await start(cfg({ matterDeviceType: 'evCharger' }))
     await vi.waitFor(() => expect(published()).toHaveLength(1))

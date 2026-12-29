@@ -11,6 +11,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 - fix(matter): send the charger's real state again after a command, and once a minute
 - fix(charger): do not show off while openeo is still starting
 - fix(matter): try again to stop charging at the end time when the charger did not take it
+- fix(charger): keep showing a mains fault while the connection to the charger is down
 
 ## v1.0.3 (2026-12-27)
 
