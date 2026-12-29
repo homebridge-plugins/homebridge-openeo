@@ -189,7 +189,7 @@ describe('matter ev charger (experimental)', () => {
         await c.poll()
       }
       expect(evse.state.energyEvse.sessionId).toBe(session)
-      expect(writes.mock.calls.filter(([file]) => file === c.energy.file)).toEqual([])
+      expect(writes.mock.calls.filter(([file]) => file.startsWith(c.energy.file))).toEqual([])
     } finally {
       vi.restoreAllMocks()
       charger.setPlugged(true)
