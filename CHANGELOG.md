@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-openeo` will be documented in this file.
 
+## v1.0.5 (Pending Release)
+
+### Changed
+
+- chore(deps): update the antfu eslint config to v11
+
 ## v1.0.4 (2026-12-29)
 
 ### Changed
