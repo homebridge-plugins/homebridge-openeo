@@ -192,6 +192,54 @@ describe('matter ev charger (experimental)', () => {
     await vi.waitFor(() => expect(charger.db.switch.on).toBe('false'), { timeout: 3000 })
   }, 10_000)
 
+  /** Charging that was allowed until a moment ago, with a charger that stopped answering before that. */
+  async function windowEndsWhile(setTrouble) {
+    await start(cfg({ matterDeviceType: 'evCharger', pollInterval: 3 }))
+    await vi.waitFor(() => expect(published()).toHaveLength(1))
+    const until = Math.floor(Date.now() / 1000) + 2
+    await published()[0].handlers.energyEvse.enableCharging({ chargingEnabledUntil: until, maximumChargeCurrent: 16000 })
+    setTrouble(true)
+    await sleep(until * 1000 + 300 - Date.now())
+    expect(charger.db.switch.on).toBe('true')
+  }
+
+  it('stops charging after the charge-until time once a charger that was offline is back', async () => {
+    await windowEndsWhile(charger.setOffline)
+    charger.setOffline(false)
+    await vi.waitFor(() => expect(charger.db.switch.on).toBe('false'), { timeout: 5000 })
+    await vi.waitFor(() => expect(run.registered[0].context.chargeUntil).toBeUndefined())
+  }, 10_000)
+
+  it('tries the stop at the charge-until time again when the charger refuses it, but not all the time', async () => {
+    let tries = 0
+    const refused = () => run.log.lines.filter(l => l.includes('Failed to set charging OFF')).length
+    try {
+      await windowEndsWhile(charger.setRefusing)
+      await vi.waitFor(() => expect(refused()).toBe(1))
+      expect(run.registered[0].context.chargeUntil).toBeDefined()
+      expect(published()[0].state.energyEvse.supplyState).toBe(1)
+      await sleep(1500)
+      tries = refused()
+    } finally {
+      charger.setRefusing(false)
+    }
+    expect(tries).toBe(1)
+    await vi.waitFor(() => expect(charger.db.switch.on).toBe('false'), { timeout: 5000 })
+  }, 15_000)
+
+  it('still stops when homebridge restarts after the charge-until time and the first stop is refused', async () => {
+    await windowEndsWhile(charger.setRefusing)
+    const cached = serialise(run.registered)
+    run.api.signalShutdown()
+    try {
+      await start(cfg({ matterDeviceType: 'evCharger', pollInterval: 3 }), { cached })
+      await vi.waitFor(() => expect(run.log.lines.some(l => l.includes('Failed to set charging OFF'))).toBe(true))
+    } finally {
+      charger.setRefusing(false)
+    }
+    await vi.waitFor(() => expect(charger.db.switch.on).toBe('false'), { timeout: 5000 })
+  }, 15_000)
+
   it('keeps charging until a time more than 24.8 days away, the longest a node timer can wait', async () => {
     await start(cfg({ matterDeviceType: 'evCharger' }))
     await vi.waitFor(() => expect(published()).toHaveLength(1))
