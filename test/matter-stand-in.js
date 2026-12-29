@@ -120,7 +120,22 @@ export function makeMatter(api, { startingRefusals = 0, restored = [], evse = tr
       return partId ? a?.partState[partId]?.[cluster] : a?.state[cluster]
     },
   }
-  return { matter, registered, log }
+  /**
+   * An outlet command as Homebridge runs it (matter/behaviors/OnOffBehavior): the state follows
+   * once the plugin's handler has worked, or when there is no handler, and stays when it fails.
+   */
+  const command = async (uuid, name) => {
+    const a = registered.get(uuid)
+    const own = a.restored ? undefined : a.handlers?.onOff
+    if (name === 'toggle' && !own?.toggle) {
+      return command(uuid, a.state.onOff.onOff ? 'off' : 'on')
+    }
+    await own?.[name]?.()
+    a.state.onOff.onOff = name === 'toggle'
+      ? !a.state.onOff.onOff
+      : name === 'on'
+  }
+  return { matter, registered, log, command }
 }
 
 /** What `setup` in boot() needs to turn Matter on (or off) for a bridge. */

@@ -204,13 +204,9 @@ describe('matter ev charger (experimental)', () => {
     try {
       const until = Math.floor(Date.now() / 1000) + 30 * 24 * 3600
       await evse.handlers.energyEvse.enableCharging({ chargingEnabledUntil: until, maximumChargeCurrent: 16000 })
-      expect(setSwitch.mock.calls).toEqual([
-        [true],
-      ])
+      expect(setSwitch.mock.calls.map(([on]) => on)).toEqual([true])
       await vi.advanceTimersByTimeAsync(2 ** 31)
-      expect(setSwitch.mock.calls).toEqual([
-        [true],
-      ])
+      expect(setSwitch.mock.calls.map(([on]) => on)).toEqual([true])
     } finally {
       vi.useRealTimers()
     }

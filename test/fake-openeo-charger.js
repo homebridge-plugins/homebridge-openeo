@@ -3,7 +3,8 @@
  * It answers the API the plugin uses, and acts like a plugged-in car that charges while
  * charge-now ("switch") is on.
  *
- * Test-only controls: charge(kWh), replug(), setFault(on), go offline with stop().
+ * Test-only controls: charge(kWh), replug(), setFault(on), setOffline(on) and setRefusing(on)
+ * (no answer at all, or an error for each change), hold(url) and stop().
  * `settings` lists every /setsettings body received.
  */
 import http from 'node:http'
@@ -16,7 +17,13 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
     loadmanagement: { enabled: 'True', solar_enable: 'False' },
   }
   const session = { kwh: 4.21, ts: 1761300000 }
-  const flags = { fault: false, plugged: true }
+  const flags = {
+    fault: false,
+    plugged: true,
+    offline: false,
+    refusing: false,
+  }
+  const holds = {}
   const settings = []
   const b = v => String(v).toLowerCase() === 'true' || v === '1'
 
@@ -77,10 +84,19 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
 
   const requests = {}
   const server = http.createServer((req, res) => {
+    if (flags.offline) {
+      req.socket.destroy()
+      return
+    }
     requests[req.url] = (requests[req.url] || 0) + 1
-    const send = (obj) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify(obj))
+    // the answer is made now, and sent once a hold on this address is let go
+    const held = holds[req.url]
+    delete holds[req.url]
+    const send = async (obj, code = 200) => {
+      const body = JSON.stringify(obj)
+      await held
+      res.writeHead(code, { 'Content-Type': 'application/json' })
+      res.end(body)
     }
     if (req.method === 'GET' && req.url === '/getstatus') {
       return send(status())
@@ -112,6 +128,10 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
         body += c
       })
       req.on('end', () => {
+        if (flags.refusing) {
+          send({ status: 'error' }, 500)
+          return
+        }
         settings.push(body)
         for (const [k, v] of new URLSearchParams(body)) {
           const [module, key] = k.split(':')
@@ -145,6 +165,23 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
     },
     setFault(on) {
       flags.fault = on
+    },
+    setOffline(on) {
+      flags.offline = on
+      if (on) {
+        server.closeAllConnections()
+      }
+    },
+    setRefusing(on) {
+      flags.refusing = on
+    },
+    /** Keeps the next answer from this address back, until the function it returns is called. */
+    hold(url) {
+      let release
+      holds[url] = new Promise((resolve) => {
+        release = resolve
+      })
+      return release
     },
     setPlugged(on) {
       flags.plugged = on

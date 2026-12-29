@@ -2,6 +2,12 @@
 
 All notable changes to `@homebridge-plugins/homebridge-openeo` will be documented in this file.
 
+## v1.0.4 (Pending Release)
+
+### Changed
+
+- fix(charger): keep showing the real on/off state when a command does not reach the charger
+
 ## v1.0.3 (2026-12-27)
 
 ### Changed

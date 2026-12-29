@@ -1,0 +1,194 @@
+/**
+ * An outlet must never say "off" while the car charges: what the plugin sends to HomeKit
+ * and Matter when a command fails, when the charger drops off the network and at a restart.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { startFakeCharger } from './fake-openeo-charger.js'
+import { boot, loadHomebridge, useStorage } from './harness.js'
+import { makeMatter, withMatter } from './matter-stand-in.js'
+
+let charger
+let run
+let storage
+
+function cfg(extra = {}) {
+  return {
+    platform: 'OpenEO',
+    name: 'EV Charger',
+    host: charger.host,
+    timeout: 1,
+    ...extra,
+  }
+}
+
+function start(config, { matterOn = true, ...options } = {}) {
+  let m
+  run = boot(config, {
+    setup: (api) => {
+      m = makeMatter(api, options)
+      withMatter(m, matterOn)(api)
+    },
+    cached: options.cached,
+    restore: (platform) => {
+      for (const a of options.restored || []) {
+        platform.configureMatterAccessory(a)
+      }
+    },
+  })
+  run.m = m
+  return run
+}
+
+const plugin = () => run.platform.charger
+function published() {
+  return [
+    ...run.m.registered.values(),
+  ].find(a => !a.restored)
+}
+const matterOn = () => published().state.onOff.onOff
+const tap = name => run.m.command(published().UUID, name)
+const connected = () => vi.waitFor(() => expect(plugin()?.state.reachable).toBe(true), { timeout: 5000 })
+const onMatter = () => vi.waitFor(() => expect(published()).toBeDefined(), { timeout: 5000 })
+
+/** Every value a characteristic sends to Apple Home from now on. */
+function sentBy(subtype, type) {
+  const values = []
+  run.all[0].services.find(s => s.subtype === subtype)
+    .getCharacteristic(run.hap.Characteristic[type])
+    .on('change', ({ newValue }) => values.push(newValue))
+  return values
+}
+
+function characteristic(subtype, type) {
+  return run.all[0].services.find(s => s.subtype === subtype).getCharacteristic(run.hap.Characteristic[type])
+}
+
+beforeAll(async () => {
+  await loadHomebridge()
+  storage = useStorage()
+})
+
+beforeEach(async () => {
+  for (const file of fs.readdirSync(storage)) {
+    fs.rmSync(path.join(storage, file), { recursive: true })
+  }
+  charger = await startFakeCharger()
+  charger.db.switch.on = 'True' // the car is charging
+})
+
+afterEach(async () => {
+  run?.api.signalShutdown()
+  run = undefined
+  await charger.stop()
+})
+
+describe('a command that fails', () => {
+  it('leaves the matter outlet on when the off command does not reach the charger', async () => {
+    start(cfg())
+    await onMatter()
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+
+    charger.setOffline(true)
+    await expect(tap('off')).rejects.toThrow()
+    await plugin().poll()
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+  })
+
+  it('leaves the matter outlet on when a poll comes in while the off command is still waiting', async () => {
+    start(cfg())
+    await onMatter()
+    await plugin().poll()
+
+    charger.setRefusing(true)
+    const release = charger.hold('/setsettings')
+    const off = tap('off')
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+    release()
+    await expect(off).rejects.toThrow()
+    charger.setOffline(true)
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+  })
+
+  it('never sends off to homekit when the off command fails', async () => {
+    start(cfg({ exposeCurrentControl: true }), { matterOn: false })
+    await connected()
+    const outlet = sentBy('charger', 'On')
+    const inUse = sentBy('charger', 'OutletInUse')
+    const fan = sentBy('current', 'Active')
+
+    charger.setRefusing(true)
+    await expect(characteristic('charger', 'On').handleSetRequest(false)).rejects.toBeDefined()
+    await expect(characteristic('current', 'Active').handleSetRequest(0)).rejects.toBeDefined()
+    await plugin().poll()
+    expect(await characteristic('charger', 'On').handleGetRequest()).toBe(true)
+
+    charger.setOffline(true)
+    await plugin().poll()
+    await expect(characteristic('charger', 'On').handleSetRequest(false)).rejects.toBeDefined()
+    await expect(characteristic('charger', 'On').handleGetRequest()).rejects.toBeDefined()
+    expect([
+      ...outlet,
+      ...inUse,
+      ...fan,
+    ].filter(value => !value)).toEqual([])
+  })
+
+  it('sends nothing made up to homekit when a tap fails before the charger has answered once', async () => {
+    charger.setOffline(true)
+    start(cfg(), { matterOn: false })
+    await vi.waitFor(() => expect(plugin()).toBeDefined())
+    await plugin().firstPoll
+    for (const [subtype, type] of [
+      ['charger', 'On'],
+      ['charger', 'OutletInUse'],
+      ['car', 'OccupancyDetected'],
+      ['schedule', 'On'],
+    ]) {
+      characteristic(subtype, type).value = 'cached'
+    }
+    const sent = [
+      sentBy('charger', 'On'),
+      sentBy('charger', 'OutletInUse'),
+      sentBy('car', 'OccupancyDetected'),
+      sentBy('schedule', 'On'),
+    ]
+    await expect(characteristic('charger', 'On').handleSetRequest(false)).rejects.toBeDefined()
+    expect(sent.flat()).toEqual([])
+  })
+
+  it('keeps the schedule switch and the charge current as they were when a change fails', async () => {
+    start(cfg({ exposeCurrentControl: true }), { matterOn: false })
+    await connected()
+    charger.setRefusing(true)
+    await expect(characteristic('schedule', 'On').handleSetRequest(false)).rejects.toBeDefined()
+    expect(plugin().state.schedulerEnabled).toBe(true)
+    await expect(characteristic('current', 'RotationSpeed').handleSetRequest(75)).rejects.toBeDefined()
+    expect(plugin().state.switchAmps).toBe(16)
+    expect(await characteristic('current', 'RotationSpeed').handleGetRequest()).toBe(50)
+  })
+
+  it('keeps the ev charger enabled, and its current, when a matter command fails', async () => {
+    start(cfg({ matterDeviceType: 'evCharger' }))
+    await onMatter()
+    await plugin().poll()
+    const evse = published()
+    expect(evse.state.energyEvse.supplyState).toBe(1)
+
+    charger.setRefusing(true)
+    await expect(evse.handlers.energyEvse.disable()).rejects.toThrow()
+    await expect(evse.handlers.energyEvse.enableCharging({ maximumChargeCurrent: 20000 })).rejects.toThrow()
+    await expect(evse.handlers.energyEvseMode.changeToMode({ newMode: 0 })).rejects.toThrow()
+    charger.setOffline(true)
+    await plugin().poll()
+    expect(evse.state.energyEvse).toMatchObject({ supplyState: 1, maximumChargeCurrent: 16000 })
+    expect(evse.state.energyEvseMode.currentMode).toBe(1)
+  })
+})
