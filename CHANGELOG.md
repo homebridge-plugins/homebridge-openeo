@@ -17,6 +17,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 - fix(matter): also stop the schedule when the ev charger is disabled right after a restart
 - fix(matter): remember the last known on/off state through a power cut
 - chore(deps): dependency updates
+- docs: add the certified by homebridge badge to the readme
 
 ## v1.0.3 (2026-12-27)
 
