@@ -194,6 +194,56 @@ describe('a command that fails', () => {
   })
 })
 
+describe('a command that works', () => {
+  it('shows on again in matter when the charger is still on after an off command', async () => {
+    start(cfg())
+    await onMatter()
+    await plugin().poll()
+    await tap('off')
+    expect(matterOn()).toBe(false)
+    charger.db.switch.on = 'True' // turned on again on the charger's own page
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+  })
+
+  it('sends the on/off state to matter again after a minute, also when it did not change', async () => {
+    start(cfg())
+    await onMatter()
+    await plugin().poll()
+    published().state.onOff.onOff = false
+    await plugin().poll()
+    expect(matterOn()).toBe(false)
+    plugin().matterLast.onOffPush -= 60_000
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+  })
+
+  it('shows the ev charger as enabled again when the charger is still on after a disable', async () => {
+    start(cfg({ matterDeviceType: 'evCharger' }))
+    await onMatter()
+    await plugin().poll()
+    const evse = published()
+    await evse.handlers.energyEvse.disable()
+    evse.state.energyEvse.supplyState = 0 // as Homebridge does after the handler
+    evse.state.energyEvseMode.currentMode = 0
+    charger.db.switch.on = 'True'
+    charger.db.scheduler.enabled = 'True'
+    await plugin().poll()
+    expect(evse.state.energyEvse.supplyState).toBe(1)
+    expect(evse.state.energyEvseMode.currentMode).toBe(1)
+  })
+
+  it('turns the charger off on a toggle while matter shows on, also when it is off already', async () => {
+    start(cfg())
+    await onMatter()
+    await plugin().poll()
+    plugin().state.switchOn = false // turned off a moment ago, and not in Matter yet
+    await tap('toggle')
+    expect(matterOn()).toBe(false)
+    expect(charger.db.switch.on).toBe('false')
+  })
+})
+
 describe('a restart', () => {
   /** The matter accessory as Homebridge saves it while the car charges. */
   async function savedWhileCharging(config) {
