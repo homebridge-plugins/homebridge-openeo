@@ -3,8 +3,8 @@
  * It answers the API the plugin uses, and acts like a plugged-in car that charges while
  * charge-now ("switch") is on.
  *
- * Test-only controls: charge(kWh), replug(), setFault(on), setOffline(on) and setRefusing(on)
- * (no answer at all, or an error for each change), hold(url) and stop().
+ * Test-only controls: charge(kWh), replug(), setFault(on), setOffline(on), setRefusing(on)
+ * and setStarting(on) (no answer at all, an error for each change, or no settings yet), hold(url) and stop().
  * `settings` lists every /setsettings body received.
  */
 import http from 'node:http'
@@ -22,6 +22,7 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
     plugged: true,
     offline: false,
     refusing: false,
+    starting: false,
   }
   const holds = {}
   const settings = []
@@ -102,7 +103,10 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
       return send(status())
     }
     if (req.method === 'GET' && req.url === '/getconfig') {
-      return send(config())
+      // while OpenEO starts it has not loaded its modules, so it has no settings to tell
+      return send(flags.starting
+        ? {}
+        : config())
     }
     if (req.method === 'GET' && req.url === '/getsessiondata') {
       return send([
@@ -174,6 +178,9 @@ export async function startFakeCharger({ serial = 'EO123456', port = 0 } = {}) {
     },
     setRefusing(on) {
       flags.refusing = on
+    },
+    setStarting(on) {
+      flags.starting = on
     },
     /** Keeps the next answer from this address back, until the function it returns is called. */
     hold(url) {

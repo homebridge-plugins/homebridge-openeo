@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { OpenEOCharger } from '../lib/charger.js'
 import { startFakeCharger } from './fake-openeo-charger.js'
-import { boot, loadHomebridge, useStorage } from './harness.js'
+import { boot, loadHomebridge, sleep, useStorage } from './harness.js'
 import { makeMatter, withMatter } from './matter-stand-in.js'
 
 let charger
@@ -241,6 +241,39 @@ describe('a command that works', () => {
     await tap('toggle')
     expect(matterOn()).toBe(false)
     expect(charger.db.switch.on).toBe('false')
+  })
+})
+
+describe('an answer that cannot be used', () => {
+  it('does not show off while openeo is still starting and has no settings yet', async () => {
+    start(cfg({ hapOutletWithMatter: true }))
+    await onMatter()
+    await plugin().poll()
+    const outlet = sentBy('charger', 'On')
+    charger.setStarting(true)
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+    expect(outlet.filter(value => !value)).toEqual([])
+    await expect(characteristic('charger', 'On').handleGetRequest()).rejects.toBeDefined()
+
+    charger.setStarting(false)
+    await plugin().poll()
+    expect(await characteristic('charger', 'On').handleGetRequest()).toBe(true)
+  })
+
+  it('does not go back to off on an answer from before the on command', async () => {
+    charger.db.switch.on = 'False'
+    start(cfg())
+    await onMatter()
+    await plugin().poll()
+    const release = charger.hold('/getstatus')
+    const old = plugin().poll()
+    await sleep(100) // the charger has made both answers, with "off" in them
+    await tap('on')
+    release()
+    await old
+    expect(plugin().state.switchOn).toBe(true)
+    expect(matterOn()).toBe(true)
   })
 })
 
