@@ -13,6 +13,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 - fix(matter): try again to stop charging at the end time when the charger did not take it
 - fix(charger): keep showing a mains fault while the connection to the charger is down
 - fix(energy): keep the total kWh when the power fails while it is being saved
+- fix(discovery): stay with your own charger when the automatic search finds another one
 
 ## v1.0.3 (2026-12-27)
 
