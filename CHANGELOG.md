@@ -15,6 +15,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 - fix(energy): keep the total kWh when the power fails while it is being saved
 - fix(discovery): stay with your own charger when the automatic search finds another one
 - fix(matter): also stop the schedule when the ev charger is disabled right after a restart
+- fix(matter): remember the last known on/off state through a power cut
 
 ## v1.0.3 (2026-12-27)
 

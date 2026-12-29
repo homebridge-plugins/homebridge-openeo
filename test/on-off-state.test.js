@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { OpenEOCharger } from '../lib/charger.js'
 import { startFakeCharger } from './fake-openeo-charger.js'
-import { boot, loadHomebridge, sleep, useStorage } from './harness.js'
+import { boot, loadHomebridge, serialise, sleep, useStorage } from './harness.js'
 import { makeMatter, withMatter } from './matter-stand-in.js'
 
 let charger
@@ -322,6 +322,46 @@ describe('a restart', () => {
     expect(run.m.registered.get(saved.UUID).state.onOff.onOff).toBe(false)
     await onMatter()
     await vi.waitFor(() => expect(matterOn()).toBe(true))
+  })
+
+  it.each([
+    [
+      'outlet',
+      () => published().state.onOff.onOff,
+      true,
+    ],
+    [
+      'evCharger',
+      () => published().state.energyEvse.supplyState,
+      1,
+    ],
+  ])('shows the last known state of the %s after a power cut, not the older one homebridge has', async (matterDeviceType, shown, on) => {
+    charger.db.switch.on = 'False'
+    charger.db.scheduler.enabled = 'False'
+    const saved = await savedWhileCharging(cfg({ matterDeviceType }))
+    const before = run
+    // the car starts to charge later, which only the plugin saves before the power cut
+    start(cfg({ matterDeviceType }), {
+      cached: serialise(before.all),
+      restored: [saved],
+    })
+    await onMatter()
+    const updates = vi.spyOn(run.api, 'updatePlatformAccessories')
+    charger.db.switch.on = 'True'
+    await plugin().poll()
+    await plugin().poll()
+    const saves = updates.mock.calls.length
+    const cached = serialise(run.all)
+    run.api.signalShutdown()
+
+    charger.setOffline(true)
+    start(cfg({ matterDeviceType }), {
+      cached,
+      restored: [saved],
+    })
+    await onMatter()
+    await vi.waitFor(() => expect(shown()).toBe(on))
+    expect(saves).toBe(1) // only at the change, not at each poll
   })
 
   it('sends the real state as soon as the outlet is published, not at the next poll', async () => {
