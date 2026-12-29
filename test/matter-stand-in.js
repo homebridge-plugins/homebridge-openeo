@@ -29,6 +29,20 @@ export function makeMatter(api, { startingRefusals = 0, restored = [], evse = tr
       restored: true,
     })
   }
+  /**
+   * Homebridge keeps the saved state, but not for an attribute that the plugin now registers
+   * with another value than the last time (`declared`): it takes that for a new setting
+   * (matter/server/AccessoryManager, keepKnownState).
+   */
+  const takeNewSettings = (existing, a) => {
+    for (const [cluster, last] of Object.entries(existing.declared || {})) {
+      for (const [attribute, value] of Object.entries(a.clusters[cluster])) {
+        if (attribute in last && last[attribute] !== value) {
+          existing.state[cluster][attribute] = value
+        }
+      }
+    }
+  }
   const deviceTypes = {
     OnOffOutlet: { name: 'OnOffPlugInUnitDevice' },
     BridgedNode: { name: 'BridgedNodeEndpoint' },
@@ -83,6 +97,9 @@ export function makeMatter(api, { startingRefusals = 0, restored = [], evse = tr
         const existing = registered.get(a.UUID)
         if (existing && !existing.restored) {
           log.errors.push(`registered twice: ${a.displayName}`)
+        }
+        if (existing?.restored) {
+          takeNewSettings(existing, a)
         }
         registered.set(a.UUID, {
           ...a,

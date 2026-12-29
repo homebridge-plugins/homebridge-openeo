@@ -7,6 +7,7 @@ import path from 'node:path'
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { OpenEOCharger } from '../lib/charger.js'
 import { startFakeCharger } from './fake-openeo-charger.js'
 import { boot, loadHomebridge, useStorage } from './harness.js'
 import { makeMatter, withMatter } from './matter-stand-in.js'
@@ -190,5 +191,108 @@ describe('a command that fails', () => {
     await plugin().poll()
     expect(evse.state.energyEvse).toMatchObject({ supplyState: 1, maximumChargeCurrent: 16000 })
     expect(evse.state.energyEvseMode.currentMode).toBe(1)
+  })
+})
+
+describe('a restart', () => {
+  /** The matter accessory as Homebridge saves it while the car charges. */
+  async function savedWhileCharging(config) {
+    start(config)
+    await onMatter()
+    await plugin().poll()
+    const { UUID, displayName, serialNumber, state } = published()
+    run.api.signalShutdown()
+    const clusters = structuredClone(state)
+    return {
+      UUID,
+      displayName,
+      serialNumber,
+      clusters,
+      declared: structuredClone(clusters),
+    }
+  }
+
+  it('keeps the matter outlet on while the charger is offline, and shows the real state once it is back', async () => {
+    const saved = await savedWhileCharging(cfg())
+    charger.setOffline(true)
+    start(cfg(), {
+      restored: [saved],
+    })
+    await onMatter()
+    expect(matterOn()).toBe(true)
+    await plugin().poll()
+    expect(matterOn()).toBe(true)
+
+    charger.setOffline(false)
+    charger.db.switch.on = 'False'
+    await plugin().poll()
+    expect(matterOn()).toBe(false)
+  })
+
+  it('shows on again when homebridge took an off command before the plugin was ready', async () => {
+    const saved = await savedWhileCharging(cfg())
+    charger.setOffline(true)
+    start(cfg(), {
+      restored: [saved],
+    })
+    await run.m.command(saved.UUID, 'off')
+    expect(run.m.registered.get(saved.UUID).state.onOff.onOff).toBe(false)
+    await onMatter()
+    await vi.waitFor(() => expect(matterOn()).toBe(true))
+  })
+
+  it('sends the real state as soon as the outlet is published, not at the next poll', async () => {
+    const saved = await savedWhileCharging(cfg())
+    saved.clusters.onOff.onOff = false
+    start(cfg({ pollInterval: 300 }), {
+      restored: [saved],
+    })
+    await onMatter()
+    await vi.waitFor(() => expect(matterOn()).toBe(true), { timeout: 1000 })
+  })
+
+  it('adds an outlet that is new to matter only once the charger has told its state', async () => {
+    charger.setOffline(true)
+    start(cfg())
+    await vi.waitFor(() => expect(plugin()).toBeDefined())
+    await plugin().firstPoll
+    await plugin().poll()
+    expect(published()).toBeUndefined()
+
+    charger.setOffline(false)
+    await plugin().poll()
+    await onMatter()
+    expect(matterOn()).toBe(true)
+    expect(published().serialNumber).toBe('EO123456')
+  })
+
+  it('keeps the ev charger enabled, and its mode, while the charger is offline', async () => {
+    const saved = await savedWhileCharging(cfg({ matterDeviceType: 'evCharger' }))
+    expect(saved.clusters.energyEvse.supplyState).toBe(1)
+    charger.setOffline(true)
+    start(cfg({ matterDeviceType: 'evCharger' }), {
+      restored: [saved],
+    })
+    await onMatter()
+    await plugin().poll()
+    expect(published().state.energyEvse).toMatchObject({ state: null, supplyState: 1, maximumChargeCurrent: 16000 })
+    expect(published().state.energyEvseMode.currentMode).toBe(1)
+  })
+
+  it('shows no response in homekit, not off, when matter does not start while the charger is offline', async () => {
+    const wait = OpenEOCharger.matterRetryMs
+    OpenEOCharger.matterRetryMs = 10
+    try {
+      const saved = await savedWhileCharging(cfg())
+      charger.setOffline(true)
+      start(cfg(), {
+        restored: [saved],
+        startingRefusals: 100,
+      })
+      await vi.waitFor(() => expect(plugin()?.outlet).toBeTruthy(), { timeout: 3000 })
+      await expect(characteristic('charger', 'On').handleGetRequest()).rejects.toBeDefined()
+    } finally {
+      OpenEOCharger.matterRetryMs = wait
+    }
   })
 })
