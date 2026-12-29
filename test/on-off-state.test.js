@@ -362,6 +362,19 @@ describe('a restart', () => {
     expect(published().state.energyEvseMode.currentMode).toBe(1)
   })
 
+  it('stops the schedule too when the ev charger is disabled before the charger has told its settings', async () => {
+    const saved = await savedWhileCharging(cfg({ matterDeviceType: 'evCharger' }))
+    charger.setOffline(true)
+    start(cfg({ matterDeviceType: 'evCharger' }), {
+      restored: [saved],
+    })
+    await onMatter()
+    charger.setOffline(false)
+    await published().handlers.energyEvse.disable()
+    expect(charger.db.switch.on).toBe('false')
+    expect(charger.db.scheduler.enabled).toBe('false')
+  })
+
   it('shows no response in homekit, not off, when matter does not start while the charger is offline', async () => {
     const wait = OpenEOCharger.matterRetryMs
     OpenEOCharger.matterRetryMs = 10

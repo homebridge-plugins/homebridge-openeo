@@ -14,6 +14,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 - fix(charger): keep showing a mains fault while the connection to the charger is down
 - fix(energy): keep the total kWh when the power fails while it is being saved
 - fix(discovery): stay with your own charger when the automatic search finds another one
+- fix(matter): also stop the schedule when the ev charger is disabled right after a restart
 
 ## v1.0.3 (2026-12-27)
 
