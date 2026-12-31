@@ -98,7 +98,6 @@ describe('the settings schema', () => {
   it('points the homebridge ui at the settings page in lib', () => {
     expect(schemaFile.customUi).toBe(true)
     expect(existsSync(new URL(`../${schemaFile.customUiPath}/server.js`, import.meta.url))).toBe(true)
-    expect(existsSync(new URL(`../${schemaFile.customUiPath}/public/index.html`, import.meta.url))).toBe(true)
   })
 
   it('shows only fields that exist in the layout', () => {

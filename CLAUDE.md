@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Homebridge dynamic platform for an EO Mini Pro 2 or EO Smart Home Hub EV charger running OpenEO (https://github.com/minceheid/openeo), open-source firmware that replaces EO's discontinued cloud app. It talks only to the charger's local HTTP API (no authentication, no cloud): a charge-now outlet, Car Connected sensor, Charging Schedule switch, optional Charge Current fan, Charger Problem sensor, and live watts/kWh over Matter. Written in JavaScript (ES modules), no build step. Created by @Wazza151.
+Homebridge dynamic platform for an EO Mini Pro 2 or EO Smart Home Hub EV charger running OpenEO (https://github.com/minceheid/openeo), open-source firmware that replaces EO's discontinued cloud app. It talks only to the charger's local HTTP API (no authentication, no cloud): a charge-now outlet, Car Connected sensor, Charging Schedule switch, optional Charge Current fan, Charger Problem sensor, and live watts/kWh over Matter. Written in JavaScript (ES modules). Only the settings page has a build step. Created by @Wazza151.
 
 ## Commands
 
@@ -30,7 +30,7 @@ Uses `@antfu/eslint-config` with these key rules:
 - `lib/evse.js`: the experimental Matter EV charger (EnergyEvse, Homebridge 2.5+): OpenEO state to Matter attributes, and the composed accessory with its power source, meter and energy management parts.
 - `lib/client.js`: the small HTTP client. `lib/discovery.js`: `openeo.local`, then a scan of the local subnets (and any extra ones) for `/getstatus`.
 - `lib/energy-counter.js`: OpenEO only reports the current session's kWh, so this adds up session deltas into a lifetime total for Matter.
-- `lib/homebridge-ui/`: the status page in the Homebridge UI (`server.js` uses `@homebridge/plugin-ui-utils`).
+- `ui/`: the settings page in the Homebridge UI, made with `@bwp91/plugin-ui-kit`. `npm run build` puts it in `lib/homebridge-ui/public`, which is not in git. `lib/homebridge-ui/server.js` answers its requests, with `@homebridge/plugin-ui-utils`.
 
 OpenEO charges at the HIGHEST current any of its modules asks for: with charge-now ("switch") on the car charges whatever the schedule says; off hands back to the schedule or solar.
 
