@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** What the charger does now, and the last charging sessions. `/status` in `lib/homebridge-ui/server.js` asks the charger. */
-import { ChartCard, errorText, formatNumber, readConfig, request, StatTiles, useConfig } from '@bwp91/plugin-ui-kit'
+import { DataTable, EmptyText, errorText, formatNumber, formatWhen, NoticeBox, readConfig, request, StateBadge, StatTiles, UiCard, useConfig } from '@bwp91/plugin-ui-kit'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 interface Session {
@@ -91,20 +91,25 @@ const fault = computed(() => {
     : ''
 })
 
-const badge = computed(() => {
+interface Badge {
+  kind: 'bad' | 'good' | 'plain'
+  text: string
+}
+
+const badge = computed<Badge>(() => {
   if (!answer.value) {
-    return { color: 'secondary', text: '…' }
+    return { kind: 'plain', text: '…' }
   }
   if (!answer.value.reachable) {
-    return { color: 'danger', text: 'Offline' }
+    return { kind: 'bad', text: 'Offline' }
   }
   const { eo_charger_state: name, eo_charger_state_id: state } = charger.value
-  let found = { color: 'secondary', text: name || 'Idle' }
+  let found: Badge = { kind: 'plain', text: name || 'Idle' }
   if ([11, 12, 99].includes(state)) {
-    found = { color: 'success', text: 'Charging' }
+    found = { kind: 'good', text: 'Charging' }
   } else if (state >= 9) {
     found = {
-      color: 'primary',
+      kind: 'plain',
       text: state === 13 || state === 14
         ? 'Charge complete'
         : 'Car connected',
@@ -115,7 +120,7 @@ const badge = computed(() => {
     found.text = 'Idle'
   }
   return fault.value
-    ? { ...found, color: 'danger' }
+    ? { ...found, kind: 'bad' }
     : found
 })
 
@@ -136,15 +141,15 @@ const tiles = computed(() => {
       value: amount(now.eo_live_voltage, 0, ' V'),
     },
     {
-      label: 'This session',
+      label: 'This Session',
       value: amount(now.eo_session_kwh, 2, ' kWh'),
     },
     typeof runtime.value.lifetimeKWh === 'number' && {
-      label: 'Total (plugin)',
+      label: 'Total (Plugin)',
       value: amount(runtime.value.lifetimeKWh, 1, ' kWh'),
     },
     {
-      label: 'Charge now',
+      label: 'Charge Now',
       value: isOn(chargeNow.on)
         ? `On · ${chargeNow.amps} A`
         : 'Off',
@@ -158,7 +163,7 @@ const tiles = computed(() => {
       value: onOff(loadmanagement.solar_enable),
     },
     now.eo_session_cost > 0 && {
-      label: 'Session cost',
+      label: 'Session Cost',
       value: amount(now.eo_session_cost, 2),
     },
   ].filter(tile => !!tile)
@@ -175,12 +180,11 @@ const footer = computed(() => {
 })
 
 const sessions = computed(() => (answer.value?.sessions ?? []).map((session) => {
-  const start = new Date((session.first_timestamp ?? 0) * 1000)
   const hours = (session.seconds_charged ?? 0) / 3600
   return {
     cost: amount(session.cost, 2),
     kwh: amount((session.joules ?? 0) / 3600000, 2),
-    started: `${start.toLocaleDateString()} ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+    started: formatWhen((session.first_timestamp ?? 0) * 1000),
     time: hours >= 1
       ? `${formatNumber(hours, 1)} h`
       : `${Math.round(hours * 60)} min`,
@@ -216,58 +220,42 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <section class="uk-card">
-      <div class="d-flex justify-content-between align-items-start mb-2">
-        <div class="pe-2">
-          <h6>{{ config?.name || 'OpenEO EV Charger' }}</h6>
-          <div class="uk-muted uk-small">
-            {{ address }}
-          </div>
-        </div>
-        <span class="badge rounded-pill" :class="`bg-${badge.color} badge-${badge.color}`">{{ badge.text }}</span>
-      </div>
-      <div v-if="fault" class="alert alert-danger" role="alert">
+    <UiCard :title="config?.name || 'OpenEO EV Charger'" :text="address">
+      <template #aside>
+        <StateBadge :kind="badge.kind">
+          {{ badge.text }}
+        </StateBadge>
+      </template>
+      <NoticeBox v-if="fault" kind="error">
         Problem: {{ fault }}
-      </div>
-      <div v-if="answer?.host && !answer.reachable" class="alert alert-warning" role="alert">
+      </NoticeBox>
+      <NoticeBox v-if="answer?.host && !answer.reachable" kind="warning">
         Can’t reach the charger at {{ answer.host }}{{ answer.error ? ` (${answer.error})` : '' }}. Check the address, and that this
         machine can reach it on port 80.
-      </div>
+      </NoticeBox>
       <StatTiles v-if="answer?.reachable" :tiles="tiles" />
-      <div v-if="footer" class="uk-muted uk-small mb-1">
+      <p v-if="footer" class="uk-hint">
         {{ footer }}
-      </div>
-    </section>
-    <ChartCard title="Recent charging sessions">
-      <table v-if="sessions.length" class="uk-small-table mb-2">
-        <thead>
-          <tr>
-            <th scope="col">
-              Started
-            </th>
-            <th v-for="title in ['kWh', 'Charging', 'Cost']" :key="title" scope="col" class="text-end">
-              {{ title }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(session, index) in sessions" :key="index">
-            <td>{{ session.started }}</td>
-            <td class="text-end">
-              {{ session.kwh }}
-            </td>
-            <td class="text-end">
-              {{ session.time }}
-            </td>
-            <td class="text-end">
-              {{ session.cost }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="uk-muted uk-small mb-2">
-        {{ answer?.reachable ? 'No sessions recorded in the last 6 months.' : 'No data yet.' }}
       </p>
-    </ChartCard>
+    </UiCard>
+    <UiCard title="Recent Charging Sessions">
+      <DataTable v-if="sessions.length" :columns="['Started', ...['kWh', 'Charging', 'Cost'].map(text => ({ text, end: true }))]">
+        <tr v-for="(session, index) in sessions" :key="index">
+          <td>{{ session.started }}</td>
+          <td class="text-end">
+            {{ session.kwh }}
+          </td>
+          <td class="text-end">
+            {{ session.time }}
+          </td>
+          <td class="text-end">
+            {{ session.cost }}
+          </td>
+        </tr>
+      </DataTable>
+      <EmptyText v-else>
+        {{ answer?.reachable ? 'No sessions recorded in the last 6 months.' : 'No data yet.' }}
+      </EmptyText>
+    </UiCard>
   </div>
 </template>

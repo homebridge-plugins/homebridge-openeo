@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Searches the network for a charger, and puts its address in the settings. */
-import { changeConfig, errorText, getHost, request, saveConfig, showError } from '@bwp91/plugin-ui-kit'
+import { ActionRow, ButtonRow, changeConfig, EmptyText, errorText, FormField, getHost, NoticeBox, request, saveConfig, showError, UiCard } from '@bwp91/plugin-ui-kit'
 import { ref } from 'vue'
 
 interface FoundCharger {
@@ -51,48 +51,36 @@ async function use(host: string): Promise<void> {
 </script>
 
 <template>
-  <section class="uk-card pb-2">
-    <h6>Find charger</h6>
-    <p class="uk-muted uk-small mb-2">
-      Searches this Homebridge machine's network for OpenEO. If the charger is on a different VLAN or subnet, enter it below (e.g.
-      <code>192.168.20.0/24</code>).
-    </p>
-    <div class="input-group">
-      <input
-        v-model="subnets"
-        type="text"
-        class="form-control"
-        aria-label="Extra subnets to search"
-        placeholder="Extra subnets to search (optional)"
-        @keyup.enter="search"
-      >
-      <button type="button" class="btn btn-primary m-0" :disabled="isSearching" @click="search">
+  <UiCard title="Find Chargers" text="Searches the network of this Homebridge machine for OpenEO chargers.">
+    <FormField v-slot="{ id }" label="Extra Subnets" hint="Optional. Only needed when the charger is on another VLAN or subnet, for example 192.168.20.0/24.">
+      <input :id="id" v-model="subnets" type="text" class="form-control" aria-label="Extra subnets to search" placeholder="192.168.20.0/24" @keyup.enter="search">
+    </FormField>
+    <ButtonRow>
+      <button type="button" class="btn btn-primary" :disabled="isSearching" @click="search">
         {{ isSearching ? 'Searching…' : 'Search' }}
       </button>
-    </div>
+    </ButtonRow>
     <div aria-live="polite">
-      <p v-if="isSearching" class="uk-muted uk-small mt-2 mb-0">
+      <EmptyText v-if="isSearching">
         This can take up to a minute.
-      </p>
-      <div v-if="problem" class="alert alert-danger mt-2 mb-0">
+      </EmptyText>
+      <NoticeBox v-if="problem" kind="error">
         {{ problem }}
-      </div>
-      <div v-if="found && !found.length" class="alert alert-warning mt-2 mb-0">
-        No OpenEO charger found. If it’s on another VLAN, add that subnet above and make sure this machine can reach it on port 80.
-      </div>
-      <ul v-if="found?.length" class="list-group mt-2">
-        <li v-for="charger in found" :key="charger.host" class="list-group-item d-flex justify-content-between align-items-center">
-          <div class="pe-2">
-            <strong>{{ charger.host }}</strong>
-            <div class="text-muted uk-small">
-              {{ details(charger) }}
-            </div>
-          </div>
-          <button type="button" class="btn btn-primary m-0 py-1 text-nowrap" @click="use(charger.host)">
-            Use this
-          </button>
-        </li>
+      </NoticeBox>
+      <EmptyText v-if="found && !found.length">
+        No OpenEO charger found. If it is on another VLAN, add that subnet above and make sure this machine can reach it on port 80.
+      </EmptyText>
+      <ul v-if="found?.length" class="list-group">
+        <ActionRow
+          v-for="charger in found"
+          :key="charger.host"
+          :title="charger.host"
+          :text="details(charger)"
+          button-text="Use This"
+          :label="`Use ${charger.host}`"
+          @run="use(charger.host)"
+        />
       </ul>
     </div>
-  </section>
+  </UiCard>
 </template>

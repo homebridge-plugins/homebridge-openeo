@@ -36,7 +36,7 @@ describe('the settings page', () => {
   it('opens on the charger, and keeps all settings as they were when a user looks around and saves', async () => {
     const { click, host, text } = await open()
     expect(host.isFormShown).toBe(false)
-    expect(text()).toContain('Recent charging sessions')
+    expect(text()).toContain('Recent Charging Sessions')
     for (const { label } of [...ui.tabs, ui.tabs[0]]) {
       await click(label)
     }
@@ -67,12 +67,12 @@ describe('my charger', () => {
       '3.69 kWPower',
       '15.7 ACurrent',
       '235 VVoltage',
-      '4.21 kWhThis session',
-      '812.4 kWhTotal (plugin)',
-      'On · 16 ACharge now',
+      '4.21 kWhThis Session',
+      '812.4 kWhTotal (Plugin)',
+      'On · 16 ACharge Now',
       'OnSchedule',
       'OffSolar',
-      '1.23Session cost',
+      '1.23Session Cost',
     ])
     expect(text()).toContain('OpenEO v1.2.3 · Serial EO123456')
   })
@@ -87,12 +87,12 @@ describe('my charger', () => {
   })
 
   it.each([
-    [5, 'Idle', 'bg-secondary'],
-    [8, 'Cable plugged in', 'bg-secondary'],
-    [10, 'Car connected', 'bg-primary'],
-    [11, 'Charging', 'bg-success'],
-    [13, 'Charge complete', 'bg-primary'],
-    [99, 'Charging', 'bg-success'],
+    [5, 'Idle', 'text-bg-secondary'],
+    [8, 'Cable plugged in', 'text-bg-secondary'],
+    [10, 'Car connected', 'text-bg-secondary'],
+    [11, 'Charging', 'text-bg-success'],
+    [13, 'Charge complete', 'text-bg-secondary'],
+    [99, 'Charging', 'text-bg-success'],
   ])('says what state %i means', async (state, words, color) => {
     const { page } = await open({}, {
       status: { ...chargerStatus.status, eo_charger_state_id: state },
@@ -110,7 +110,7 @@ describe('my charger', () => {
       },
     })
     expect(text()).toContain('Problem: Charger reports a mains fault')
-    expect(page.find('.badge').classes()).toContain('bg-danger')
+    expect(page.find('.badge').classes()).toContain('text-bg-danger')
 
     const other = await open({}, {
       runtime: {
@@ -170,7 +170,7 @@ describe('find charger', () => {
     expect(search).toHaveBeenCalledWith({ subnets: '192.168.20.0/24' })
     expect(text()).toContain('Garage · Serial EO123456 · v1.2.3 · charging')
 
-    await click('Use this')
+    await click('Use 192.168.1.60')
     // It is saved right away, as before
     expect(host.saved).toEqual([
       { platform: 'OpenEO', ...sample.config, host: '192.168.1.60' },

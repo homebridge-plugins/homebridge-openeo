@@ -10,6 +10,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 - docs: remove the dark corners around the app icon in the logo
 - chore(github): let Dependabot check for updates once a month, with small updates together
 - feat(ui): use the shared settings page, where new users now see the settings form too
+- fix(ui): give the settings page the same look as in the other plugins
 
 ## v1.0.4 (2026-12-29)
 
