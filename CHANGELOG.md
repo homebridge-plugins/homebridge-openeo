@@ -8,6 +8,7 @@ All notable changes to `@homebridge-plugins/homebridge-openeo` will be documente
 
 - chore(deps): update the antfu eslint config to v11
 - docs: remove the dark corners around the app icon in the logo
+- chore(github): let Dependabot check for updates once a month, with small updates together
 
 ## v1.0.4 (2026-12-29)
 
